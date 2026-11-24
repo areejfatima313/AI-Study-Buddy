@@ -1,176 +1,208 @@
 package com.aistudybuddy.app.screens.workspace
 
-import androidx.compose.foundation.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aistudybuddy.app.R
 
-private val Purple = Color(0xFF5426D9)
-private val PageBg = Color(0xFFF7F3FF)
+private val Purple = Color(0xFF6A3DE0)
+private val PurpleDark = Color(0xFF5B2BC9)
+private val PurpleLight = Color(0xFF8456EE)
+private val PageTop = Color(0xFFEEDDFD)
+private val PageMid = Color(0xFFF8F1FE)
+private val PageBottom = Color(0xFFF9F2FE)
 private val Dark = Color(0xFF211B3D)
+private val Navy = Color(0xFF2A2560)
 private val Muted = Color(0xFF77728F)
+private val ChipBg = Color(0xFFEFE6FF)
+private val ChipBorder = Color(0xFFD3C2F7)
+
+private val MainGradient = Brush.horizontalGradient(listOf(PurpleLight, PurpleDark))
 
 @Composable
 fun AIWorkspaceScreen(
     initialTab: String = "tutor",
     onBackClick: () -> Unit = {},
     onSaveClick: () -> Unit = {},
-    onTryAgainClick: () -> Unit = {}
+    onTryAgainClick: () -> Unit = {},
+    onSummarizerClick: () -> Unit = {},
+    onQuizClick: () -> Unit = {}
 ) {
-    var selectedTab by remember {
-    mutableStateOf(
-        when (initialTab) {
-            "summarizer" -> "Summarizer"
-            "quiz" -> "Quiz Generator"
-            else -> "AI Tutor"
-        }
-    )
-}
     var question by remember { mutableStateOf("") }
-    var selectedClass by remember { mutableStateOf("Class 10") }
-    var selectedSubject by remember { mutableStateOf("Mathematics") }
+    var selectedClass by remember { mutableStateOf("BCS (1st Sem)") }
+    var selectedSubject by remember { mutableStateOf("Programming") }
     var response by remember {
         mutableStateOf(
-            "Newton's First Law states that an object at rest stays at rest..."
+            "Kotlin is a modern programming language for Android development. " +
+                    "It is concise, safe and fully interoperable with Java."
         )
     }
     var saved by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PageBg)
+            .background(
+                Brush.verticalGradient(
+                    0f to PageTop,
+                    0.17f to PageMid,
+                    1f to PageBottom
+                )
+            )
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp)
+            .padding(horizontal = 18.dp)
     ) {
 
-        // Header
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
 
+        // ---------- Top bar ----------
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(46.dp),
+                .height(48.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "‹",
-                fontSize = 32.sp,
-                color = Dark,
+            Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
                     .clickable { onBackClick() },
-                textAlign = TextAlign.Center
-            )
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ArrowBackIosNew,
+                    contentDescription = "Back",
+                    tint = Navy,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
 
             Text(
-                text = "AI Workspace",
-                fontSize = 25.sp,
+                text = "AI Tutor",
+                fontSize = 21.sp,
                 fontWeight = FontWeight.Bold,
-                color = Dark,
+                color = Navy,
                 modifier = Modifier.weight(1f),
                 textAlign = TextAlign.Center
             )
 
-            Text(
-                text = "👑",
-                fontSize = 25.sp,
-                modifier = Modifier.width(38.dp),
-                textAlign = TextAlign.Center
+            // Robot avatar (add drawable: robot_avatar)
+            Image(
+                painter = painterResource(id = R.drawable.robot_avatar),
+                contentDescription = "Avatar",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(46.dp)
+                    .shadow(3.dp, CircleShape, ambientColor = Purple, spotColor = Purple)
+                    .clip(CircleShape)
+                    .background(Color.White)
             )
         }
 
+        Spacer(Modifier.height(10.dp))
+
+        // ---------- Tabs ----------
+        WorkspaceTabsRow(
+            selected = "AI Tutor",
+            onTutorClick = { },
+            onSummarizerClick = onSummarizerClick,
+            onQuizClick = onQuizClick
+        )
+
         Spacer(Modifier.height(14.dp))
 
-        // Tabs
+        // ---------- Illustration (add drawable: ai_tutor_illustration) ----------
+        Image(
+            painter = painterResource(id = R.drawable.ai_tutor_illustration),
+            contentDescription = "AI Tutor illustration",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(146.dp)
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            text = "Ask Your Question",
+            fontSize = 22.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Dark,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(Modifier.height(4.dp))
+
+        Text(
+            text = "Get instant, easy-to-understand\nanswers from AI",
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            color = Dark,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        // ---------- Class & Subject dropdowns ----------
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            BigWorkspaceTab(
-                title = "AI Tutor",
-                icon = "🎓",
-                selected = selectedTab == "AI Tutor",
+            WorkspaceDropdown(
+                icon = Icons.Default.School,
+                label = "Class: ",
+                value = selectedClass,
+                options = listOf("BCS (1st Sem)", "BCS (2nd Sem)", "BCS (3rd Sem)", "BCS (4th Sem)"),
                 modifier = Modifier.weight(1f)
-            ) {
-                selectedTab = "AI Tutor"
-            }
+            ) { selectedClass = it }
 
-            BigWorkspaceTab(
-                title = "Summarizer",
-                icon = "▤",
-                selected = selectedTab == "Summarizer",
-                modifier = Modifier.weight(1f)
-            ) {
-                selectedTab = "Summarizer"
-            }
-
-            BigWorkspaceTab(
-                title = "Quiz Generator",
-                icon = "🏆",
-                selected = selectedTab == "Quiz Generator",
-                modifier = Modifier.weight(1f)
-            ) {
-                selectedTab = "Quiz Generator"
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        // Greeting
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(72.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(62.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFE5D9FF)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "🤖",
-                    fontSize = 35.sp
-                )
-            }
-
-            Spacer(Modifier.width(10.dp))
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(23.dp))
-                    .background(Color(0xFFEDE5FF))
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-            ) {
-                Text(
-                    text = "Hi! Ask me anything\nabout your studies! 🌟",
-                    fontSize = 17.sp,
-                    lineHeight = 23.sp,
-                    color = Dark
-                )
-            }
+            WorkspaceDropdown(
+                icon = Icons.Default.MenuBook,
+                label = "Subject: ",
+                value = selectedSubject,
+                options = listOf("Programming", "Mathematics", "Physics", "Database", "English"),
+                modifier = Modifier.weight(1.1f)
+            ) { selectedSubject = it }
         }
 
         Spacer(Modifier.height(14.dp))
 
-        // Question input
+        // ---------- Question input + send ----------
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp),
+                .height(62.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedTextField(
@@ -178,8 +210,8 @@ fun AIWorkspaceScreen(
                 onValueChange = { question = it },
                 placeholder = {
                     Text(
-                        "Type your question...",
-                        fontSize = 18.sp,
+                        "Type your question here...",
+                        fontSize = 16.sp,
                         color = Muted,
                         maxLines = 1
                     )
@@ -189,10 +221,7 @@ fun AIWorkspaceScreen(
                     .fillMaxHeight(),
                 shape = RoundedCornerShape(20.dp),
                 singleLine = true,
-                textStyle = LocalTextStyle.current.copy(
-                    fontSize = 18.sp,
-                    color = Dark
-                ),
+                textStyle = LocalTextStyle.current.copy(fontSize = 16.sp, color = Dark),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = Purple,
                     unfocusedBorderColor = Color(0xFFDCD1F6),
@@ -201,13 +230,13 @@ fun AIWorkspaceScreen(
                 )
             )
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(10.dp))
 
             Box(
                 modifier = Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(19.dp))
-                    .background(Purple)
+                    .size(58.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MainGradient)
                     .clickable {
                         if (question.isNotBlank()) {
                             response = "Your question: ${question.trim()}"
@@ -216,166 +245,154 @@ fun AIWorkspaceScreen(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "➤",
-                    fontSize = 23.sp,
-                    color = Color.White
+                Icon(
+                    imageVector = Icons.Default.Send,
+                    contentDescription = "Send",
+                    tint = Color.White,
+                    modifier = Modifier.size(26.dp)
                 )
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
 
-        // AI Response
-        Column(
+        // ---------- Ask Question button ----------
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(23.dp))
-                .background(Color(0xFFEAF0FF))
-                .border(
-                    1.5.dp,
-                    Color(0xFFD7E2FA),
-                    RoundedCornerShape(23.dp)
-                )
-                .padding(16.dp)
+                .height(56.dp)
+                .shadow(6.dp, RoundedCornerShape(20.dp), ambientColor = Purple, spotColor = Purple)
+                .clip(RoundedCornerShape(20.dp))
+                .background(MainGradient)
+                .clickable {
+                    if (question.isNotBlank()) {
+                        response = "Your question: ${question.trim()}"
+                        question = ""
+                    } else {
+                        onTryAgainClick()
+                    }
+                },
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                         .size(11.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF24B875))
-                )
-
-                Spacer(Modifier.width(8.dp))
-
-                Text(
-                    text = "AI Response (On-Device AI)",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF258A5B)
-                )
-            }
-
-            Spacer(Modifier.height(14.dp))
-
-            Text(
-                text = response,
-                fontSize = 17.sp,
-                lineHeight = 23.sp,
-                color = Dark,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis
+            Icon(
+                imageVector = Icons.Default.AutoFixHigh,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(24.dp)
             )
-
-            Spacer(Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(Color.White)
-                        .clickable { }
-                        .padding(horizontal = 22.dp, vertical = 12.dp)
-                ) {
-                    Text(
-                        text = "Copy",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Muted
-                    )
-                }
-
-                Spacer(Modifier.width(8.dp))
-
-                Box(
-                    modifier = Modifier
-                         .size(42.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(Color.White)
-                        .clickable { saved = !saved },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (saved) "🔖" else "♧",
-                        fontSize = 21.sp,
-                        color = Purple
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-
-        // Class and subject heading
-        Text(
-            text = "📌 Class & Subject Selection",
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Bold,
-            color = Dark
-        )
-
-        Spacer(Modifier.height(9.dp))
-
-        // Dropdowns
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            BigWorkspaceDropdown(
-                value = selectedClass,
-                options = listOf(
-                    "Class 9",
-                    "Class 10",
-                    "Class 11",
-                    "Class 12"
-                ),
-                modifier = Modifier.weight(1f)
-            ) {
-                selectedClass = it
-            }
-
-            BigWorkspaceDropdown(
-                value = selectedSubject,
-                options = listOf(
-                    "Mathematics",
-                    "Physics",
-                    "Chemistry",
-                    "Biology",
-                    "Computer"
-                ),
-                modifier = Modifier.weight(1.15f)
-            ) {
-                selectedSubject = it
-            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = "Ask Question",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
         }
 
         Spacer(Modifier.height(14.dp))
 
-        // Bottom actions
+        // ---------- AI Response card ----------
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFFEAEFFF))
+                .border(1.5.dp, Color(0xFFD3DCF5), RoundedCornerShape(22.dp))
+                .padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "AI Response:",
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Dark,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White)
+                        .border(1.dp, Color(0xFFD3DCF5), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Cloud AI",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Purple
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Icon(
+                        imageVector = Icons.Default.Cloud,
+                        contentDescription = null,
+                        tint = Color(0xFF3B9BFF),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Text(
+                text = response,
+                fontSize = 18.sp,
+                lineHeight = 25.sp,
+                color = Dark,
+                maxLines = 5,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Follow-up questions ----------
+        Text(
+            text = "Follow-up Questions:",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = Dark
+        )
+
+        Spacer(Modifier.height(8.dp))
+
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            BigWorkspaceButton(
-                text = "Save Response",
-                icon = "↓",
-                modifier = Modifier.weight(1f),
-                onClick = onSaveClick
-            )
+            FollowUpChip("Explain in simple words") { question = "Explain in simple words" }
+            FollowUpChip("Give example") { question = "Give example" }
+            FollowUpChip("More details") { question = "More details" }
+        }
 
-            BigWorkspaceButton(
-                text = "Try Again",
-                icon = "⟳",
-                modifier = Modifier.weight(1f),
-                onClick = onTryAgainClick
-            )
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Copy / Save Answer ----------
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            BottomActionButton(
+                text = "Copy",
+                icon = Icons.Outlined.ContentCopy,
+                modifier = Modifier.weight(1f)
+            ) {
+                clipboard.setText(AnnotatedString(response))
+            }
+
+            BottomActionButton(
+                text = "Save Answer",
+                icon = if (saved) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
+                modifier = Modifier.weight(1.2f)
+            ) {
+                saved = !saved
+                onSaveClick()
+            }
         }
 
         Spacer(Modifier.height(18.dp))
@@ -383,52 +400,9 @@ fun AIWorkspaceScreen(
 }
 
 @Composable
-private fun BigWorkspaceTab(
-    title: String,
-    icon: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = modifier
-            .height(70.dp)
-            .clip(RoundedCornerShape(21.dp))
-            .background(
-                if (selected) Purple else Color(0xFFF0ECFA)
-            )
-            .border(
-                1.5.dp,
-                if (selected) Purple else Color(0xFFE2DAF4),
-                RoundedCornerShape(21.dp)
-            )
-            .clickable { onClick() }
-            .padding(horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(
-            text = icon,
-            fontSize = 23.sp,
-            color = if (selected) Color.White else Muted
-        )
-
-        Spacer(Modifier.height(4.dp))
-
-        Text(
-            text = title,
-            modifier = Modifier.fillMaxWidth(),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (selected) Color.White else Dark,
-            textAlign = TextAlign.Center,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun BigWorkspaceDropdown(
+private fun WorkspaceDropdown(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
     value: String,
     options: List<String>,
     modifier: Modifier = Modifier,
@@ -440,31 +414,38 @@ private fun BigWorkspaceDropdown(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
-                .clip(RoundedCornerShape(17.dp))
+                .height(46.dp)
+                .clip(RoundedCornerShape(18.dp))
                 .background(Color.White)
-                .border(
-                    1.5.dp,
-                    Color(0xFFE0D7F4),
-                    RoundedCornerShape(17.dp)
-                )
+                .border(1.5.dp, Color(0xFFDCD1F6), RoundedCornerShape(18.dp))
                 .clickable { expanded = true }
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Dark,
+                modifier = Modifier.size(20.dp)
+            )
+
+            Spacer(Modifier.width(6.dp))
+
             Text(
-                text = value,
-                fontSize = 14.sp,
+                text = label + value,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
                 color = Dark,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
 
-            Text(
-                text = "⌄",
-                fontSize = 21.sp,
-                color = Muted
+            Icon(
+                imageVector = Icons.Default.ArrowDropDown,
+                contentDescription = null,
+                tint = Dark,
+                modifier = Modifier.size(22.dp)
             )
         }
 
@@ -474,12 +455,7 @@ private fun BigWorkspaceDropdown(
         ) {
             options.forEach { option ->
                 DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = option,
-                            fontSize = 16.sp
-                        )
-                    },
+                    text = { Text(option, fontSize = 16.sp) },
                     onClick = {
                         onSelected(option)
                         expanded = false
@@ -491,41 +467,55 @@ private fun BigWorkspaceDropdown(
 }
 
 @Composable
-private fun BigWorkspaceButton(
+private fun FollowUpChip(text: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(ChipBg)
+            .border(BorderStroke(1.dp, ChipBorder), RoundedCornerShape(16.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Dark,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun BottomActionButton(
     text: String,
-    icon: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Row(
         modifier = modifier
-            .height(56.dp)
-            .clip(RoundedCornerShape(21.dp))
-            .background(Color(0xFFE9DFFF))
-            .border(
-                1.5.dp,
-                Color(0xFFDDD0FA),
-                RoundedCornerShape(21.dp)
-            )
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp),
+            .height(48.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color(0xFFF3ECFF))
+            .border(1.5.dp, Color(0xFFD9CBF7), RoundedCornerShape(18.dp))
+            .clickable { onClick() },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = icon,
-            fontSize = 21.sp,
-            fontWeight = FontWeight.Bold,
-            color = Purple
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Dark,
+            modifier = Modifier.size(20.dp)
         )
-
         Spacer(Modifier.width(8.dp))
-
         Text(
             text = text,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            color = Purple,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Dark,
             maxLines = 1
         )
     }
