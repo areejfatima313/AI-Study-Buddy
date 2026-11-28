@@ -1,5 +1,7 @@
+
 package com.aistudybuddy.app.screens.summarizer
 
+import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,11 +41,18 @@ import com.aistudybuddy.app.screens.workspace.WsMuted
 import com.aistudybuddy.app.screens.workspace.WsNavy
 import com.aistudybuddy.app.screens.workspace.WsPageBackground
 import com.aistudybuddy.app.screens.workspace.WsPurple
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 
 private val Green = Color(0xFF2BB673)
-private val MainGradient = Brush.horizontalGradient(listOf(Color(0xFF955DE4), Color(0xFF6A2BD0)))
+private val MainGradient = Brush.horizontalGradient(
+    listOf(Color(0xFF955DE4), Color(0xFF6A2BD0))
+)
 
 private const val MAX_CHARS = 2000
+private const val TAG = "SummarizerFirestore"
 
 @Composable
 fun SummarizerScreen(
@@ -53,6 +62,7 @@ fun SummarizerScreen(
     onSaveClick: (List<String>) -> Unit = {}
 ) {
     var notes by remember { mutableStateOf("") }
+
     var keyPoints by remember {
         mutableStateOf(
             listOf(
@@ -62,8 +72,73 @@ fun SummarizerScreen(
             )
         )
     }
+
     var saved by remember { mutableStateOf(false) }
+
     val clipboard = LocalClipboardManager.current
+
+    // Firebase instances
+    val firestore = remember {
+        FirebaseFirestore.getInstance()
+    }
+
+    val userId = FirebaseAuth.getInstance().currentUser?.uid
+
+    // Load latest saved summary from Firestore
+    LaunchedEffect(userId) {
+
+        if (userId == null) {
+            Log.e(TAG, "User is not logged in.")
+            return@LaunchedEffect
+        }
+
+        Log.d(TAG, "Loading saved summaries for user: $userId")
+
+        firestore.collection("users")
+            .document(userId)
+            .collection("summaries")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(1)
+            .get()
+            .addOnSuccessListener { documents ->
+
+                if (!documents.isEmpty) {
+
+                    val latestSummary = documents.documents[0]
+
+                    notes = latestSummary.getString("notes") ?: notes
+
+                    val savedPoints = latestSummary.get("keyPoints") as? List<*>
+
+                    if (savedPoints != null) {
+                        val points = savedPoints.mapNotNull {
+                            it as? String
+                        }
+
+                        if (points.isNotEmpty()) {
+                            keyPoints = points
+                        }
+                    }
+
+                    saved = true
+
+                    Log.d(
+                        TAG,
+                        "Latest summary loaded: ${latestSummary.id}"
+                    )
+
+                } else {
+                    Log.d(TAG, "No saved summaries found.")
+                }
+            }
+            .addOnFailureListener { exception ->
+                Log.e(
+                    TAG,
+                    "Failed to load summary: ${exception.message}",
+                    exception
+                )
+            }
+    }
 
     Column(
         modifier = Modifier
@@ -109,7 +184,12 @@ fun SummarizerScreen(
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .shadow(3.dp, RoundedCornerShape(10.dp), ambientColor = WsPurple, spotColor = WsPurple)
+                    .shadow(
+                        3.dp,
+                        RoundedCornerShape(10.dp),
+                        ambientColor = WsPurple,
+                        spotColor = WsPurple
+                    )
                     .clip(RoundedCornerShape(10.dp))
                     .background(MainGradient),
                 contentAlignment = Alignment.Center
@@ -135,7 +215,7 @@ fun SummarizerScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        // ---------- Illustration (add drawable: notes_illustration) ----------
+        // ---------- Illustration ----------
         Image(
             painter = painterResource(id = R.drawable.notes_illustration),
             contentDescription = "Notes illustration",
@@ -177,7 +257,11 @@ fun SummarizerScreen(
         ) {
             OutlinedTextField(
                 value = notes,
-                onValueChange = { if (it.length <= MAX_CHARS) notes = it },
+                onValueChange = {
+                    if (it.length <= MAX_CHARS) {
+                        notes = it
+                    }
+                },
                 placeholder = {
                     Text(
                         text = "Paste your notes here...",
@@ -187,7 +271,10 @@ fun SummarizerScreen(
                 },
                 modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(20.dp),
-                textStyle = LocalTextStyle.current.copy(fontSize = 15.sp, color = WsNavy),
+                textStyle = LocalTextStyle.current.copy(
+                    fontSize = 15.sp,
+                    color = WsNavy
+                ),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = WsPurple,
                     unfocusedBorderColor = Color(0xFFDCD1F6),
@@ -213,20 +300,32 @@ fun SummarizerScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
-                .shadow(6.dp, RoundedCornerShape(18.dp), ambientColor = WsPurple, spotColor = WsPurple)
+                .shadow(
+                    6.dp,
+                    RoundedCornerShape(18.dp),
+                    ambientColor = WsPurple,
+                    spotColor = WsPurple
+                )
                 .clip(RoundedCornerShape(18.dp))
                 .background(MainGradient)
                 .clickable {
+
                     if (notes.isNotBlank()) {
-                        // Placeholder: take the first 3 sentences as key points.
-                        // Replace this with your real AI / on-device summarizer call.
+
+                        // Current demo summarizer logic
                         val points = notes
                             .split(Regex("(?<=[.!?])\\s+|\\n+"))
                             .map { it.trim() }
                             .filter { it.isNotEmpty() }
                             .take(3)
-                        if (points.isNotEmpty()) keyPoints = points
+
+                        if (points.isNotEmpty()) {
+                            keyPoints = points
+                        }
+
                         saved = false
+
+                        Log.d(TAG, "Summary generated.")
                     }
                 },
             horizontalArrangement = Arrangement.Center,
@@ -238,7 +337,9 @@ fun SummarizerScreen(
                 tint = Color.White,
                 modifier = Modifier.size(24.dp)
             )
+
             Spacer(Modifier.width(10.dp))
+
             Text(
                 text = "Generate Summary",
                 fontSize = 17.sp,
@@ -255,7 +356,11 @@ fun SummarizerScreen(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
                 .background(Color(0xFFF1EAFC))
-                .border(1.5.dp, Color(0xFFDCD2F2), RoundedCornerShape(20.dp))
+                .border(
+                    1.5.dp,
+                    Color(0xFFDCD2F2),
+                    RoundedCornerShape(20.dp)
+                )
                 .padding(16.dp)
         ) {
             Row(
@@ -274,7 +379,11 @@ fun SummarizerScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
                         .background(Color(0xFFDDF6E8))
-                        .border(1.dp, Color(0xFFBFE9D0), RoundedCornerShape(16.dp))
+                        .border(
+                            1.dp,
+                            Color(0xFFBFE9D0),
+                            RoundedCornerShape(16.dp)
+                        )
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -284,7 +393,9 @@ fun SummarizerScreen(
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFF1F6B45)
                     )
+
                     Spacer(Modifier.width(6.dp))
+
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
@@ -306,6 +417,7 @@ fun SummarizerScreen(
             Spacer(Modifier.height(10.dp))
 
             keyPoints.forEach { point ->
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -318,7 +430,9 @@ fun SummarizerScreen(
                         tint = Green,
                         modifier = Modifier.size(22.dp)
                     )
+
                     Spacer(Modifier.width(10.dp))
+
                     Text(
                         text = point,
                         fontSize = 16.sp,
@@ -336,21 +450,73 @@ fun SummarizerScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+
             SummaryActionButton(
                 text = "Copy",
                 icon = Icons.Outlined.ContentCopy,
                 modifier = Modifier.weight(1f)
             ) {
-                clipboard.setText(AnnotatedString(keyPoints.joinToString("\n") { "• $it" }))
+                clipboard.setText(
+                    AnnotatedString(
+                        keyPoints.joinToString("\n") { "• $it" }
+                    )
+                )
             }
 
             SummaryActionButton(
                 text = "Save Summary",
-                icon = if (saved) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
+                icon = if (saved) {
+                    Icons.Default.Bookmark
+                } else {
+                    Icons.Outlined.BookmarkBorder
+                },
                 modifier = Modifier.weight(1.2f)
             ) {
-                saved = !saved
-                onSaveClick(keyPoints)
+
+                if (notes.isBlank()) {
+
+                    Log.e(TAG, "Cannot save: Notes are empty.")
+
+                } else if (userId == null) {
+
+                    Log.e(TAG, "Cannot save: User is not logged in.")
+
+                } else {
+
+                    Log.d(TAG, "Saving summary to Firestore...")
+
+                    val summaryData = hashMapOf(
+                        "notes" to notes,
+                        "keyPoints" to keyPoints,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+
+                    firestore.collection("users")
+                        .document(userId)
+                        .collection("summaries")
+                        .add(summaryData)
+                        .addOnSuccessListener { document ->
+
+                            saved = true
+
+                            Log.d(
+                                TAG,
+                                "Summary saved successfully. Document ID: ${document.id}"
+                            )
+
+                            onSaveClick(keyPoints)
+                        }
+                        .addOnFailureListener { exception ->
+
+                            saved = false
+
+                            Log.e(
+                                TAG,
+                                "Summary save failed: ${exception.message}",
+                                exception
+                            )
+                        }
+                }
             }
         }
 
@@ -370,7 +536,11 @@ private fun SummaryActionButton(
             .height(50.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(Color(0xFFF6EFFF))
-            .border(1.5.dp, Color(0xFFD9CBF7), RoundedCornerShape(18.dp))
+            .border(
+                1.5.dp,
+                Color(0xFFD9CBF7),
+                RoundedCornerShape(18.dp)
+            )
             .clickable { onClick() },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
@@ -381,7 +551,9 @@ private fun SummaryActionButton(
             tint = WsNavy,
             modifier = Modifier.size(22.dp)
         )
+
         Spacer(Modifier.width(8.dp))
+
         Text(
             text = text,
             fontSize = 16.sp,

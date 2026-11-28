@@ -1,3 +1,4 @@
+
 package com.aistudybuddy.app.screens.home
 
 import androidx.compose.animation.AnimatedVisibility
@@ -10,8 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -22,15 +22,167 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.layout.ContentScale
 import com.aistudybuddy.app.R
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 
 private val HomePurple = Color(0xFF5426D9)
 private val HomePageBg = Color(0xFFF5F0FF)
 
+private data class HomeActivity(
+    val emoji: String,
+    val title: String,
+    val subtitle: String,
+    val iconBg: Color,
+    val createdAt: Long
+)
+
 @Composable
 fun HomeScreen(
     onOpenWorkspace: (String) -> Unit = {},
-    onHistoryClick: () -> Unit = {}
+    onHistoryClick: () -> Unit = {},
+    onLogoutClick: () -> Unit = {}
 ) {
+
+    val uid = FirebaseAuth.getInstance().currentUser?.uid
+
+    var recentActivities by remember {
+        mutableStateOf<List<HomeActivity>>(emptyList())
+    }
+
+    var isLoadingHistory by remember {
+        mutableStateOf(true)
+    }
+
+    LaunchedEffect(uid) {
+
+        recentActivities = emptyList()
+
+        if (uid == null) {
+            isLoadingHistory = false
+            return@LaunchedEffect
+        }
+
+        isLoadingHistory = true
+
+        val db = FirebaseFirestore.getInstance()
+        val activities = mutableListOf<HomeActivity>()
+
+        var completedRequests = 0
+
+        fun updateActivities() {
+
+            recentActivities = activities
+                .sortedByDescending { it.createdAt }
+                .take(5)
+
+            completedRequests++
+
+            if (completedRequests == 3) {
+                isLoadingHistory = false
+            }
+        }
+
+        // AI Tutor History
+        db.collection("users")
+            .document(uid)
+            .collection("tutorChats")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(5)
+            .get()
+            .addOnSuccessListener { result ->
+
+                result.documents.forEach { document ->
+
+                    val question = document.getString("question")
+                        ?: "Previous question"
+
+                    val timestamp = document.getTimestamp("createdAt")
+
+                    activities.add(
+                        HomeActivity(
+                            emoji = "📘",
+                            title = "AI Tutor",
+                            subtitle = question.take(45),
+                            iconBg = Color(0xFFE7DFFF),
+                            createdAt = timestamp?.toDate()?.time ?: 0L
+                        )
+                    )
+                }
+
+                updateActivities()
+            }
+            .addOnFailureListener {
+                updateActivities()
+            }
+
+        // Notes Summarizer History
+        db.collection("users")
+            .document(uid)
+            .collection("summaries")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(5)
+            .get()
+            .addOnSuccessListener { result ->
+
+                result.documents.forEach { document ->
+
+                    val notes = document.getString("notes")
+                        ?: "Notes saved"
+
+                    val timestamp = document.getTimestamp("createdAt")
+
+                    activities.add(
+                        HomeActivity(
+                            emoji = "📝",
+                            title = "Notes Summary",
+                            subtitle = notes.take(45),
+                            iconBg = Color(0xFFDDF6E9),
+                            createdAt = timestamp?.toDate()?.time ?: 0L
+                        )
+                    )
+                }
+
+                updateActivities()
+            }
+            .addOnFailureListener {
+                updateActivities()
+            }
+
+        // Quiz History
+        db.collection("users")
+            .document(uid)
+            .collection("quizResults")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(5)
+            .get()
+            .addOnSuccessListener { result ->
+
+                result.documents.forEach { document ->
+
+                    val topic = document.getString("topic") ?: "Quiz"
+                    val score = document.getLong("score") ?: 0
+                    val total = document.getLong("totalQuestions") ?: 0
+                    val percentage = document.getLong("percentage") ?: 0
+                    val timestamp = document.getTimestamp("createdAt")
+
+                    activities.add(
+                        HomeActivity(
+                            emoji = "🏆",
+                            title = "Quiz: $topic",
+                            subtitle = "Score: $score/$total • $percentage%",
+                            iconBg = Color(0xFFFFE5E1),
+                            createdAt = timestamp?.toDate()?.time ?: 0L
+                        )
+                    )
+                }
+
+                updateActivities()
+            }
+            .addOnFailureListener {
+                updateActivities()
+            }
+    }
 
     Box(
         modifier = Modifier
@@ -45,7 +197,6 @@ fun HomeScreen(
                 .padding(horizontal = 12.dp)
         ) {
 
-            // Header ko top se thora neeche rakha hai
             Spacer(Modifier.height(28.dp))
 
             HomeEntrance(delay = 0) {
@@ -142,8 +293,8 @@ fun HomeScreen(
                     iconBg = Color(0xFFB9C9FF),
                     arrowColor = Color(0xFF7752D8),
                     onClick = {
-                 onOpenWorkspace("tutor")
-}
+                        onOpenWorkspace("tutor")
+                    }
                 )
             }
 
@@ -159,8 +310,8 @@ fun HomeScreen(
                     iconBg = Color(0xFFBDEBCF),
                     arrowColor = Color(0xFF269B63),
                     onClick = {
-    onOpenWorkspace("summarizer")
-}
+                        onOpenWorkspace("summarizer")
+                    }
                 )
             }
 
@@ -176,8 +327,8 @@ fun HomeScreen(
                     iconBg = Color(0xFFFFC9BD),
                     arrowColor = Color(0xFFE17B69),
                     onClick = {
-    onOpenWorkspace("quiz")
-}
+                        onOpenWorkspace("quiz")
+                    }
                 )
             }
 
@@ -204,44 +355,84 @@ fun HomeScreen(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable {
-    onHistoryClick()
-}
+                            onHistoryClick()
+                        }
                     )
                 }
             }
 
             Spacer(Modifier.height(10.dp))
 
-            // Recent Activity bhi main page ke sath scroll hogi
+            if (isLoadingHistory) {
 
-            HomeEntrance(delay = 520) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 15.dp),
+                    contentAlignment = Alignment.Center
+                ) {
 
-                RecentActivityCard(
-                    emoji = "📘",
-                    title = "Quiz on Mathematics",
-                    subtitle = "Score: 85% • 2h ago",
-                    iconBg = Color(0xFFE7DFFF)
+                    CircularProgressIndicator(
+                        color = HomePurple,
+                        modifier = Modifier.size(25.dp),
+                        strokeWidth = 2.dp
+                    )
+                }
+
+            } else if (recentActivities.isEmpty()) {
+
+                Text(
+                    text = "No recent activity yet.",
+                    fontSize = 12.sp,
+                    color = Color(0xFF6E6988),
+                    modifier = Modifier.padding(vertical = 12.dp)
                 )
+
+            } else {
+
+                recentActivities.forEachIndexed { index, activity ->
+
+                    HomeEntrance(delay = 520 + (index * 70)) {
+
+                        RecentActivityCard(
+                            emoji = activity.emoji,
+                            title = activity.title,
+                            subtitle = activity.subtitle,
+                            iconBg = activity.iconBg
+                        )
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                }
             }
 
-            Spacer(Modifier.height(8.dp))
+            // LOGOUT BUTTON
+            Spacer(Modifier.height(20.dp))
 
-            HomeEntrance(delay = 590) {
-
-                RecentActivityCard(
-                    emoji = "📝",
-                    title = "Notes Summary",
-                    subtitle = "Saved • 1 day ago",
-                    iconBg = Color(0xFFDDF6E9)
-                )
-            }
-
-            // Yahan baad mein mazeed RecentActivityCard add kar sakte ho
+           Button(
+    onClick = onLogoutClick,
+    modifier = Modifier
+        .width(130.dp)
+        .height(45.dp),
+    colors = ButtonDefaults.buttonColors(
+        containerColor = Color(0xFFEAEAEA),
+        contentColor = Color(0xFFD93636)
+    ),
+    shape = RoundedCornerShape(14.dp)
+) {
+    Text(
+        text = "Logout",
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Bold,
+        color = Color(0xFFD93636)
+    )
+}
 
             Spacer(Modifier.height(24.dp))
         }
     }
 }
+
 
 @Composable
 private fun StudyBuddyBanner() {
@@ -321,7 +512,6 @@ private fun StudyBuddyBanner() {
                 .padding(end = 12.dp, top = 15.dp)
         )
 
-        // Original robot image with books
         Image(
             painter = painterResource(
                 R.drawable.study_buddy_robot_books
@@ -336,6 +526,7 @@ private fun StudyBuddyBanner() {
         )
     }
 }
+
 
 @Composable
 private fun QuickAccessCard(
@@ -393,7 +584,6 @@ private fun QuickAccessCard(
             )
         }
 
-        // Arrow circle ko proper center kiya hai
         Box(
             modifier = Modifier
                 .size(23.dp)
@@ -416,6 +606,7 @@ private fun QuickAccessCard(
         }
     }
 }
+
 
 @Composable
 private fun RecentActivityCard(
@@ -473,6 +664,7 @@ private fun RecentActivityCard(
         }
     }
 }
+
 
 @Composable
 private fun HomeEntrance(

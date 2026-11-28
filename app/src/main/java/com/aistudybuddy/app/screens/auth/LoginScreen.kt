@@ -1,66 +1,208 @@
+
 package com.aistudybuddy.app.screens.auth
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.*
+import android.app.Activity
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.*
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aistudybuddy.app.R
 import com.aistudybuddy.app.components.WaveBackground
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 
 @Composable
 fun LoginScreen(
-    onLoginSuccess: () -> Unit = {}
+    onLoginSuccess: () -> Unit = {},
+    onSignupClick: () -> Unit = {}
 ) {
-    var selectedTab by remember { mutableStateOf("Login") }
-
     var loginEmail by remember { mutableStateOf("") }
     var loginPassword by remember { mutableStateOf("") }
 
-    var fullName by remember { mutableStateOf("") }
-    var signupEmail by remember { mutableStateOf("") }
-    var signupPassword by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val auth = FirebaseAuth.getInstance()
+    val db = FirebaseFirestore.getInstance()
 
-    val purple = Color(0xFF5426D9)
-    val darkPurple = Color(0xFF281078)
-    val lavender = Color(0xFFD9C8FA)
+    val googleLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+
+        if (result.resultCode == Activity.RESULT_OK) {
+
+            val accountTask =
+                GoogleSignIn.getSignedInAccountFromIntent(result.data)
+
+            accountTask.addOnCompleteListener { task ->
+
+                if (task.isSuccessful) {
+
+                    val account = task.result
+
+                    val credential = GoogleAuthProvider.getCredential(
+                        account.idToken,
+                        null
+                    )
+
+                    auth.signInWithCredential(credential)
+                        .addOnCompleteListener { loginTask ->
+
+                            if (loginTask.isSuccessful) {
+
+                                val user = auth.currentUser
+
+                                if (user != null) {
+
+                                    val userData = hashMapOf(
+                                        "uid" to user.uid,
+                                        "name" to (user.displayName ?: ""),
+                                        "email" to (user.email ?: ""),
+                                        "createdAt" to FieldValue.serverTimestamp()
+                                    )
+
+                                    db.collection("users")
+                                        .document(user.uid)
+                                        .set(userData, SetOptions.merge())
+                                        .addOnCompleteListener { saveTask ->
+
+                                            if (!saveTask.isSuccessful) {
+                                                Toast.makeText(
+                                                    context,
+                                                    "Profile could not be saved",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+
+                                            Toast.makeText(
+                                                context,
+                                                "Google login successful!",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+
+                                            onLoginSuccess()
+                                        }
+
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        "User account not found",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    loginTask.exception?.localizedMessage
+                                        ?: "Google login failed",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+
+                } else {
+                    Toast.makeText(
+                        context,
+                        task.exception?.localizedMessage
+                            ?: "Google Sign-In failed",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+
+        } else {
+            Toast.makeText(
+                context,
+                "Google Sign-In cancelled",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    fun startGoogleSignIn() {
+
+        val webClientId = context.resources.getIdentifier(
+            "default_web_client_id",
+            "string",
+            context.packageName
+        )
+
+        if (webClientId == 0) {
+            Toast.makeText(
+                context,
+                "Google configuration missing. Check Firebase settings.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        val options = GoogleSignInOptions.Builder(
+            GoogleSignInOptions.DEFAULT_SIGN_IN
+        )
+            .requestIdToken(context.getString(webClientId))
+            .requestEmail()
+            .build()
+
+        val googleClient = GoogleSignIn.getClient(context, options)
+
+        googleLauncher.launch(googleClient.signInIntent)
+    }
+
+    fun resetPassword() {
+
+        if (loginEmail.isBlank()) {
+            Toast.makeText(
+                context,
+                "Please enter your email address first",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        auth.sendPasswordResetEmail(loginEmail.trim())
+            .addOnCompleteListener { task ->
+
+                if (task.isSuccessful) {
+                    Toast.makeText(
+                        context,
+                        "Password reset email sent. Check your inbox.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        context,
+                        task.exception?.localizedMessage
+                            ?: "Password reset failed",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedVisibility(
-            visible = true,
-            modifier = Modifier.fillMaxSize(),
-            enter = fadeIn(tween(650))
-        ) {
-            WaveBackground(modifier = Modifier.fillMaxSize())
-        }
+
+        WaveBackground(modifier = Modifier.fillMaxSize())
 
         Column(
             modifier = Modifier
@@ -69,11 +211,14 @@ fun LoginScreen(
                 .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+
             Spacer(Modifier.height(18.dp))
 
             AnimatedEntrance(delayMillis = 0) {
                 Image(
-                    painter = painterResource(R.drawable.study_buddy_robot_books),
+                    painter = painterResource(
+                        R.drawable.study_buddy_robot_books
+                    ),
                     contentDescription = "AI Study Buddy Robot with books",
                     modifier = Modifier
                         .fillMaxWidth()
@@ -85,406 +230,151 @@ fun LoginScreen(
 
             AnimatedEntrance(delayMillis = 120) {
                 Text(
-                    text = if (selectedTab == "Login") "Welcome Back!" else "Create Account",
+                    text = "Welcome Back!",
                     fontSize = 25.sp,
                     fontWeight = FontWeight.Bold,
-                    color = darkPurple
+                    color = AuthDarkPurple
                 )
             }
 
             Spacer(Modifier.height(4.dp))
 
-            AnimatedContent(
-                targetState = selectedTab,
-                label = "AuthSubtitle",
-                transitionSpec = {
-                    (fadeIn(tween(250)) + slideInVertically(tween(250)) { it / 8 }) togetherWith
-                        (fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 8 })
-                }
-            ) { tab ->
-                Text(
-                    text = if (tab == "Login")
-                        "Login to continue your journey"
-                    else
-                        "Join us and start learning smarter",
-                    fontSize = 15.sp,
-                    color = Color(0xFF514477)
+            Text(
+                text = "Login to continue your journey",
+                fontSize = 15.sp,
+                color = Color(0xFF514477)
+            )
+
+            Spacer(Modifier.height(30.dp))
+
+            AnimatedEntrance(delayMillis = 0) {
+                AuthInput(
+                    value = loginEmail,
+                    onValueChange = { loginEmail = it },
+                    placeholder = "Email Address",
+                    icon = Icons.Filled.Email
                 )
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(8.dp))
 
-            AnimatedEntrance(delayMillis = 280) {
-                AuthTabs(
-                    selectedTab = selectedTab,
-                    onTabSelected = { selectedTab = it },
-                    purple = purple,
-                    darkPurple = darkPurple,
-                    lavender = lavender
+            AnimatedEntrance(delayMillis = 70) {
+                AuthInput(
+                    value = loginPassword,
+                    onValueChange = { loginPassword = it },
+                    placeholder = "Password",
+                    icon = Icons.Filled.Lock,
+                    isPassword = true
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            AnimatedEntrance(delayMillis = 140) {
+                GradientAuthButton(
+                    text = "Login",
+                    onClick = {
+
+                        if (loginEmail.isBlank() ||
+                            loginPassword.isBlank()
+                        ) {
+                            Toast.makeText(
+                                context,
+                                "Please enter email and password",
+                                Toast.LENGTH_SHORT
+                            ).show()
+
+                        } else {
+
+                            auth.signInWithEmailAndPassword(
+                                loginEmail.trim(),
+                                loginPassword
+                            ).addOnCompleteListener { task ->
+
+                                if (task.isSuccessful) {
+
+                                    Toast.makeText(
+                                        context,
+                                        "Login successful!",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+
+                                    onLoginSuccess()
+
+                                } else {
+
+                                    val error = task.exception
+
+                                    Toast.makeText(
+                                        context,
+                                        "Login Error: ${error?.message}",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+
+                                    android.util.Log.e(
+                                        "LOGIN_ERROR",
+                                        "Firebase Login Failed",
+                                        error
+                                    )
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            AnimatedEntrance(delayMillis = 190) {
+                TextButton(
+                    onClick = { resetPassword() }
+                ) {
+                    Text(
+                        text = "Forgot Password?",
+                        color = AuthPurple,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            AnimatedEntrance(delayMillis = 240) {
+                OrDivider()
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            AnimatedEntrance(delayMillis = 290) {
+                GoogleButton(
+                    onGoogleClick = { startGoogleSignIn() }
                 )
             }
 
             Spacer(Modifier.height(22.dp))
 
-            AnimatedContent(
-                targetState = selectedTab,
-                label = "LoginSignupForm",
-                transitionSpec = {
-                    (fadeIn(tween(300, easing = FastOutSlowInEasing)) +
-                        slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it / 7 }) togetherWith
-                        (fadeOut(tween(180)) +
-                            slideOutVertically(tween(180)) { -it / 10 })
-                }
-            ) { tab ->
-                if (tab == "Login") {
-                  LoginForm(
-    email = loginEmail,
-    onEmailChange = { loginEmail = it },
-    password = loginPassword,
-    onPasswordChange = { loginPassword = it },
-    onSignupClick = { selectedTab = "Signup" },
-    onLoginSuccess = onLoginSuccess,
-    purple = purple,
-    darkPurple = darkPurple,
-    lavender = lavender
-)
-                } else {
-                    SignupForm(
-                        fullName = fullName,
-                        onFullNameChange = { fullName = it },
-                        email = signupEmail,
-                        onEmailChange = { signupEmail = it },
-                        password = signupPassword,
-                        onPasswordChange = { signupPassword = it },
-                        confirmPassword = confirmPassword,
-                        onConfirmPasswordChange = { confirmPassword = it },
-                        onLoginClick = { selectedTab = "Login" },
-                        purple = purple,
-                        darkPurple = darkPurple,
-                        lavender = lavender
+            AnimatedEntrance(delayMillis = 340) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+
+                    Text(
+                        "Don't have an account? ",
+                        color = AuthDarkPurple,
+                        fontSize = 13.sp
                     )
-                }
-            }
 
-            Spacer(Modifier.height(20.dp))
-        }
-    }
-}
-
-@Composable
-private fun AuthTabs(
-    selectedTab: String,
-    onTabSelected: (String) -> Unit,
-    purple: Color,
-    darkPurple: Color,
-    lavender: Color
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .border(1.5.dp, lavender, RoundedCornerShape(30.dp))
-            .background(Color.White, RoundedCornerShape(30.dp))
-            .padding(2.dp)
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val tabWidth = maxWidth / 2
-            val animatedOffset by animateDpAsState(
-                targetValue = if (selectedTab == "Signup") tabWidth else 0.dp,
-                animationSpec = tween(350, easing = FastOutSlowInEasing),
-                label = "TabSlide"
-            )
-
-            Box(
-                modifier = Modifier
-                    .width(tabWidth)
-                    .fillMaxHeight()
-                    .offset(x = animatedOffset)
-                    .background(
-                        brush = Brush.horizontalGradient(listOf(Color(0xFF7136F4), purple)),
-                        shape = RoundedCornerShape(30.dp)
-                    )
-            )
-
-            Row(modifier = Modifier.fillMaxSize()) {
-                listOf("Login", "Signup").forEach { tab ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clickable { onTabSelected(tab) },
-                        contentAlignment = Alignment.Center
-                    ) {
+                    TextButton(onClick = onSignupClick) {
                         Text(
-                            text = tab,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selectedTab == tab) Color.White else darkPurple
+                            "Sign Up",
+                            color = AuthPurple,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun LoginForm(
-    email: String,
-    onEmailChange: (String) -> Unit,
-    password: String,
-    onPasswordChange: (String) -> Unit,
-    onSignupClick: () -> Unit,
-    onLoginSuccess: () -> Unit,
-    purple: Color,
-    darkPurple: Color,
-    lavender: Color
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        AnimatedEntrance(0) {
-            AuthInput(email, onEmailChange, "Email Address", Icons.Filled.Email)
-        }
-        Spacer(Modifier.height(3.dp))
-
-        AnimatedEntrance(70) {
-            AuthInput(password, onPasswordChange, "Password", Icons.Filled.Lock, isPassword = true)
-        }
-        Spacer(Modifier.height(8.dp))
-
-        AnimatedEntrance(140) {
-            GradientAuthButton(
-     text = "Login",
-     purple = purple,
-     onClick = onLoginSuccess
-)
-        }
-        Spacer(Modifier.height(8.dp))
-
-        AnimatedEntrance(190) {
-            Text(
-                text = "Forgot Password?",
-                color = purple,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { }
-            )
-        }
-        Spacer(Modifier.height(18.dp))
-
-        AnimatedEntrance(240) {
-            OrDivider(darkPurple = darkPurple, lavender = lavender)
-        }
-        Spacer(Modifier.height(14.dp))
-
-        AnimatedEntrance(290) {
-            GoogleButton(darkPurple = darkPurple, lavender = lavender)
-        }
-        Spacer(Modifier.height(22.dp))
-
-        AnimatedEntrance(340) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Don't have an account? ", color = darkPurple, fontSize = 13.sp)
-                Text(
-                    "Sign Up",
-                    color = purple,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { onSignupClick() }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SignupForm(
-    fullName: String,
-    onFullNameChange: (String) -> Unit,
-    email: String,
-    onEmailChange: (String) -> Unit,
-    password: String,
-    onPasswordChange: (String) -> Unit,
-    confirmPassword: String,
-    onConfirmPasswordChange: (String) -> Unit,
-    onLoginClick: () -> Unit,
-    purple: Color,
-    darkPurple: Color,
-    lavender: Color
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        AnimatedEntrance(0) {
-            AuthInput(fullName, onFullNameChange, "Full Name", Icons.Filled.Person)
-        }
-        Spacer(Modifier.height(3.dp))
-
-        AnimatedEntrance(70) {
-            AuthInput(email, onEmailChange, "Email Address", Icons.Filled.Email)
-        }
-        Spacer(Modifier.height(3.dp))
-
-        AnimatedEntrance(140) {
-            AuthInput(password, onPasswordChange, "Password", Icons.Filled.Lock, isPassword = true)
-        }
-        Spacer(Modifier.height(3.dp))
-
-        AnimatedEntrance(210) {
-            AuthInput(
-                confirmPassword,
-                onConfirmPasswordChange,
-                "Confirm Password",
-                Icons.Filled.Lock,
-                isPassword = true
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-
-        AnimatedEntrance(280) {
-            GradientAuthButton(text = "Create Account", purple = purple, onClick = {})
-        }
-        Spacer(Modifier.height(22.dp))
-
-        AnimatedEntrance(350) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Already have an account? ", color = darkPurple, fontSize = 13.sp)
-                Text(
-                    "Login",
-                    color = purple,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { onLoginClick() }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun GradientAuthButton(
-    text: String,
-    purple: Color,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .background(
-                brush = Brush.horizontalGradient(listOf(Color(0xFF7136F4), purple)),
-                shape = RoundedCornerShape(30.dp)
-            )
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-    }
-}
-
-@Composable
-private fun OrDivider(darkPurple: Color, lavender: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        HorizontalDivider(modifier = Modifier.weight(1f), color = lavender)
-        Text("  or continue with  ", fontSize = 13.sp, color = darkPurple)
-        HorizontalDivider(modifier = Modifier.weight(1f), color = lavender)
-    }
-}
-
-@Composable
-private fun GoogleButton(darkPurple: Color, lavender: Color) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .border(1.5.dp, lavender, RoundedCornerShape(30.dp))
-            .background(Color.White, RoundedCornerShape(30.dp))
-            .clickable { },
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Image(
-            painter = painterResource(R.drawable.google_logo),
-            contentDescription = "Google",
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(Color.White)
-                .border(1.dp, lavender, CircleShape)
-                .padding(4.dp)
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            "Continue with Google",
-            color = darkPurple,
-            fontWeight = FontWeight.Bold,
-            fontSize = 15.sp
-        )
-    }
-}
-
-@Composable
-private fun AnimatedEntrance(
-    delayMillis: Int,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
-) {
-    AnimatedVisibility(
-        visible = true,
-        modifier = modifier,
-        enter = fadeIn(
-            animationSpec = tween(450, delayMillis, FastOutSlowInEasing)
-        ) + slideInVertically(
-            initialOffsetY = { height -> height / 5 },
-            animationSpec = tween(450, delayMillis, FastOutSlowInEasing)
-        )
-    ) {
-        content()
-    }
-}
-
-@Composable
-fun AuthInput(
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    icon: ImageVector,
-    isPassword: Boolean = false
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(49.dp)
-            .border(1.5.dp, Color(0xFFD9C8FA), RoundedCornerShape(18.dp))
-            .background(Color.White, RoundedCornerShape(18.dp))
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = placeholder,
-            tint = Color(0xFF7950E8),
-            modifier = Modifier.size(23.dp)
-        )
-        Spacer(Modifier.width(15.dp))
-
-        Box(modifier = Modifier.weight(1f)) {
-            if (value.isEmpty()) {
-                Text(
-                    text = placeholder,
-                    color = Color(0xFF8B82A6),
-                    fontSize = 14.sp
-                )
-            }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(
-                    fontSize = 14.sp,
-                    color = Color(0xFF281078)
-                ),
-                visualTransformation = if (isPassword)
-                    PasswordVisualTransformation()
-                else
-                    VisualTransformation.None
-            )
+            Spacer(Modifier.height(20.dp))
         }
     }
 }

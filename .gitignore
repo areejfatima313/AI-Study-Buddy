@@ -13,3 +13,10 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Firebase configuration
+app/google-services.json
+
+# Temporary backup files
+app/src/main/java/com/aistudybuddy/app/screens/workspace/AIWorkspaceScreen_Backup.txt
+/ersGalaxy*
