@@ -4,7 +4,9 @@ package com.aistudybuddy.app.screens.history
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -13,11 +15,22 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
-import androidx.compose.material3.Text
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.QuerySnapshot
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val Purple = Color(0xFF5426D9)
 private val Bg = Color(0xFFF7F3FF)
 private val Dark = Color(0xFF17152D)
+
+private data class HistoryEntry(
+    val title: String,
+    val date: String,
+    val createdAt: Long
+)
 
 @Composable
 fun HistoryScreen(
@@ -25,15 +38,139 @@ fun HistoryScreen(
     onDeleteClick: () -> Unit = {},
     onHistoryClick: (String) -> Unit = {}
 ) {
+    val historyItems = remember { mutableStateListOf<HistoryEntry>() }
+    var isLoading by remember { mutableStateOf(true) }
+
+    val uid = FirebaseAuth.getInstance().currentUser?.uid
+
+    LaunchedEffect(uid) {
+        historyItems.clear()
+
+        if (uid == null) {
+            isLoading = false
+            return@LaunchedEffect
+        }
+
+        isLoading = true
+
+        val db = FirebaseFirestore.getInstance()
+        val activities = mutableListOf<HistoryEntry>()
+        var completedRequests = 0
+
+        fun requestCompleted() {
+            completedRequests++
+
+            if (completedRequests == 3) {
+                historyItems.clear()
+                historyItems.addAll(
+                    activities.sortedByDescending { it.createdAt }
+                )
+                isLoading = false
+            }
+        }
+
+        // 1. AI Tutor History
+        db.collection("users")
+            .document(uid)
+            .collection("tutorChats")
+            .get()
+            .addOnSuccessListener { result: QuerySnapshot ->
+
+                result.documents.forEach { document ->
+                    val question = document.getString("question")
+                        ?: "AI Tutor Conversation"
+
+                    // New documents: createdAtMillis
+                    // Old documents: createdAt fallback
+                    val timestamp =
+                        document.getLong("createdAtMillis")
+                            ?: document.getTimestamp("createdAt")
+                                ?.toDate()?.time
+                            ?: 0L
+
+                    activities.add(
+                        HistoryEntry(
+                            title = question,
+                            date = "AI Tutor • ${formatHistoryDate(timestamp)}",
+                            createdAt = timestamp
+                        )
+                    )
+                }
+
+                requestCompleted()
+            }
+            .addOnFailureListener {
+                requestCompleted()
+            }
+
+        // 2. Notes Summarizer History
+        db.collection("users")
+            .document(uid)
+            .collection("summaries")
+            .get()
+            .addOnSuccessListener { result ->
+
+                result.documents.forEach { document ->
+                    val timestamp = document.getTimestamp("createdAt")
+                        ?.toDate()?.time ?: 0L
+
+                    activities.add(
+                        HistoryEntry(
+                            title = "Notes Summary",
+                            date = "Summarizer • ${formatHistoryDate(timestamp)}",
+                            createdAt = timestamp
+                        )
+                    )
+                }
+
+                requestCompleted()
+            }
+            .addOnFailureListener {
+                requestCompleted()
+            }
+
+        // 3. Quiz History
+        db.collection("users")
+            .document(uid)
+            .collection("quizResults")
+            .get()
+            .addOnSuccessListener { result ->
+
+                result.documents.forEach { document ->
+                    val topic = document.getString("topic")
+                        ?: "Quiz"
+
+                    val score = document.getLong("score") ?: 0
+                    val total = document.getLong("totalQuestions") ?: 0
+
+                    val timestamp = document.getTimestamp("createdAt")
+                        ?.toDate()?.time ?: 0L
+
+                    activities.add(
+                        HistoryEntry(
+                            title = "$topic Quiz",
+                            date = "Quiz • Score: $score/$total • ${formatHistoryDate(timestamp)}",
+                            createdAt = timestamp
+                        )
+                    )
+                }
+
+                requestCompleted()
+            }
+            .addOnFailureListener {
+                requestCompleted()
+            }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Bg)
     ) {
 
-        // Header with top margin
         Spacer(Modifier.height(22.dp))
 
+        // Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -74,7 +211,7 @@ fun HistoryScreen(
             }
         }
 
-        // Scrollable history list
+        // History List
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -85,36 +222,92 @@ fun HistoryScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            HistoryItem(
-                title = "Newton's Laws",
-                date = "Today • 09:42 AM",
-                onClick = {
-                    onHistoryClick("Newton's Laws")
+            when {
+                isLoading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 50.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = Purple
+                        )
+                    }
                 }
-            )
 
-            Spacer(Modifier.height(8.dp))
-
-            HistoryItem(
-                title = "Math Concepts",
-                date = "Yesterday 06:20 PM",
-                onClick = {
-                    onHistoryClick("Math Concepts")
+                historyItems.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 50.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "No history available yet.",
+                            fontSize = 15.sp,
+                            color = Color(0xFF77728F),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
-            )
 
-            Spacer(Modifier.height(8.dp))
+                else -> {
+                    historyItems.forEachIndexed { index, item ->
 
-            HistoryItem(
-                title = "Study Tips",
-                date = "Nov 10, 2025",
-                onClick = {
-                    onHistoryClick("Study Tips")
+                        HistoryItem(
+                            title = item.title,
+                            date = item.date,
+                            onClick = {
+                                onHistoryClick(item.title)
+                            }
+                        )
+
+                        if (index != historyItems.lastIndex) {
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    }
                 }
-            )
+            }
 
             Spacer(Modifier.height(20.dp))
         }
+    }
+}
+
+private fun formatHistoryDate(timestamp: Long): String {
+    if (timestamp == 0L) return "Date unavailable"
+
+    val date = Date(timestamp)
+
+    val today = SimpleDateFormat(
+        "yyyyMMdd",
+        Locale.getDefault()
+    ).format(Date())
+
+    val itemDate = SimpleDateFormat(
+        "yyyyMMdd",
+        Locale.getDefault()
+    ).format(date)
+
+    val time = SimpleDateFormat(
+        "hh:mm a",
+        Locale.getDefault()
+    ).format(date)
+
+    return when {
+        today == itemDate -> "Today • $time"
+
+        itemDate == SimpleDateFormat(
+            "yyyyMMdd",
+            Locale.getDefault()
+        ).format(Date(System.currentTimeMillis() - 24 * 60 * 60 * 1000)) ->
+            "Yesterday • $time"
+
+        else -> SimpleDateFormat(
+            "MMM dd, yyyy • hh:mm a",
+            Locale.getDefault()
+        ).format(date)
     }
 }
 
@@ -140,7 +333,6 @@ private fun HistoryItem(
         verticalAlignment = Alignment.CenterVertically
     ) {
 
-        // Chat icon background
         Box(
             modifier = Modifier
                 .size(52.dp)
@@ -153,7 +345,6 @@ private fun HistoryItem(
 
         Spacer(Modifier.width(12.dp))
 
-        // Title and date
         Column(
             modifier = Modifier.weight(1f)
         ) {
@@ -175,7 +366,6 @@ private fun HistoryItem(
             )
         }
 
-        // Right chevron
         Box(
             modifier = Modifier.size(28.dp),
             contentAlignment = Alignment.Center
@@ -197,7 +387,6 @@ private fun TrashIcon() {
     ) {
         val stroke = 1.7.dp.toPx()
 
-        // Lid
         drawLine(
             Purple,
             androidx.compose.ui.geometry.Offset(
@@ -211,7 +400,6 @@ private fun TrashIcon() {
             strokeWidth = stroke
         )
 
-        // Handle
         drawLine(
             Purple,
             androidx.compose.ui.geometry.Offset(
@@ -251,7 +439,6 @@ private fun TrashIcon() {
             strokeWidth = stroke
         )
 
-        // Bin body
         val bin = Path().apply {
             moveTo(size.width * 0.28f, size.height * 0.30f)
             lineTo(size.width * 0.34f, size.height * 0.82f)
@@ -270,7 +457,6 @@ private fun TrashIcon() {
             style = Stroke(width = stroke)
         )
 
-        // Inner lines
         listOf(0.44f, 0.56f).forEach { x ->
             drawLine(
                 Purple,
@@ -343,13 +529,11 @@ private fun ChatBubbleIcon() {
             close()
         }
 
-        // Purple bubble
         drawPath(
             path = bubble,
             color = Purple
         )
 
-        // Two white dots
         drawCircle(
             color = Color.White,
             radius = size.width * 0.09f,
